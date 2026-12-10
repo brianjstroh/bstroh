@@ -32,7 +32,7 @@ The **Deploy Autumn's Bounty** GitHub Actions workflow uses the repository's `AW
 
 For manual deployment:
 
-1. Set up a Secrets Manager secret named `autumn-bounty/login` in `us-east-1`. Use JSON keys `staff_password`, `admin_password`, and `session_key`. Use separate strong passwords of at least 16 characters and a random session key of at least 32 characters. A default AWS-managed Secrets Manager key works with the stack’s read grant.
+1. Set up a Secrets Manager secret named `autumn-bounty/login` in `us-east-1`. Use JSON keys `staff_password`, `admin_password`, and `session_key`. Use separate passwords of at least 8 characters and a random session key of at least 32 characters. The stack uses the default AWS-managed Secrets Manager key.
 2. Use the repository’s configured AWS account and CDK CLI. Review the diff, then deploy the named stack when ready:
 
    ```powershell
@@ -42,4 +42,4 @@ For manual deployment:
 
 3. Sign in as Autumn and enter Ida’s actual par levels. Par starts at zero. Full-batch yields default to 144 minis, 72 kids, and 36 gourmet and can be edited per flavor. The demo data and demo sign-ins are local-only.
 
-The Lambda reads the login secret on cold start. When rotating passwords, recycle the live Lambda environments, for example by updating a function environment variable. The changed passwords invalidate existing session cookies when the new configuration loads.
+Autumn can update either password in **Admin → Update passwords** by confirming her current admin password. The app reads the current Secrets Manager version per request. An update signs out existing sessions and keeps the session that saved the update signed in.

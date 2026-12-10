@@ -24,6 +24,8 @@ from .workbook import (
 
 COOKIE = "autumn_bounty"
 SESSION_SECONDS = 90 * 24 * 60 * 60
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 512
 MAX_BODY = 32_000
 STATIC = Path(__file__).with_name("static")
 STATIC_ROUTES = {
@@ -92,19 +94,26 @@ def iso_day(value, label):
 
 
 class App:
-  def __init__(self, store, config, *, local=False, demo=False):
+  def __init__(self, store, config, *, local=False, demo=False, password_writer=None):
     self.store = store
     self.local = local
     self.demo = demo
+    self._config = config
+    self._password_writer = password_writer
     self.origin = config["origin"]
     self.key = config["session_key"].encode()
     staff = config["staff_password"]
     admin = config["admin_password"]
     if not demo and (
-      len(self.key) < 32 or min(len(staff), len(admin)) < 16 or staff == admin
+      len(self.key) < 32
+      or not all(
+        MIN_PASSWORD_LENGTH <= len(value) <= MAX_PASSWORD_LENGTH
+        for value in (staff, admin)
+      )
+      or staff == admin
     ):
       raise ValueError(
-        "Set distinct passwords of at least 16 characters and a session key."
+        "Set distinct passwords of at least 8 characters and a valid session key."
       )
     self._password_key = self.key
     self.staff_digest = self.password_digest(staff)
@@ -202,13 +211,15 @@ class App:
     if not user:
       return json_response({"error": "Please sign in."}, 401)
     kind = path.removeprefix("/api/")
-    if kind in ("flavor", "counts", "void") and user["role"] != "admin":
+    if kind in ("flavor", "counts", "void", "passwords") and user["role"] != "admin":
       return json_response({"error": "This action requires Autumn’s sign-in."}, 403)
-    if kind not in ("sale", "order", "flavor", "counts", "void"):
+    if kind not in ("sale", "order", "flavor", "counts", "void", "passwords"):
       return json_response({"error": "This action could not be found."}, 404)
     key = payload.get("id")
     if not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
       raise Invalid("Refresh the app and try saving again.")
+    if kind == "passwords":
+      return self.update_passwords(user, payload, key)
     index_day, details = self.entry(kind, payload, key, today)
     entry = {
       "id": key,
@@ -225,7 +236,7 @@ class App:
   def login(self, payload):
     name = cleaned(payload.get("name"), 48, "your name")
     password = payload.get("password")
-    if not isinstance(password, str) or len(password) > 512:
+    if not isinstance(password, str) or len(password) > MAX_PASSWORD_LENGTH:
       raise Invalid("Enter the team or Autumn password.")
     digest = self.password_digest(password)
     admin = hmac.compare_digest(digest, self.admin_digest)
@@ -238,6 +249,44 @@ class App:
       **{
         "Set-Cookie": self.cookie(self.token(user), SESSION_SECONDS),
       },
+    )
+
+  def update_passwords(self, user, payload, request_id):
+    if self._password_writer is None:
+      return json_response(
+        {"error": "Password updates are available in production."}, 403
+      )
+    current = payload.get("current_password")
+    if (
+      not isinstance(current, str)
+      or len(current) > MAX_PASSWORD_LENGTH
+      or not hmac.compare_digest(self.password_digest(current), self.admin_digest)
+    ):
+      return json_response({"error": "The current admin password is incorrect."}, 403)
+
+    changes = {}
+    for key in ("staff_password", "admin_password"):
+      new = payload.get(key, "")
+      if new == "":
+        continue
+      if (
+        not isinstance(new, str)
+        or not MIN_PASSWORD_LENGTH <= len(new) <= MAX_PASSWORD_LENGTH
+      ):
+        raise Invalid("New passwords must be 8 to 512 characters.")
+      if new != self._config[key]:
+        changes[key] = new
+    if not changes:
+      raise Invalid("Enter a different password for at least one role.")
+    updated = {**self._config, **changes}
+    if updated["staff_password"] == updated["admin_password"]:
+      raise Invalid("Staff and admin passwords must be different.")
+
+    new_app = App(self.store, updated, local=self.local, demo=self.demo)
+    self._password_writer(request_id, changes)
+    return json_response(
+      {"saved": True},
+      **{"Set-Cookie": new_app.cookie(new_app.token(user), SESSION_SECONDS)},
     )
 
   def entry(self, kind, payload, key, today):

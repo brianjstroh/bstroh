@@ -10,6 +10,7 @@ from aws_cdk import aws_apigatewayv2 as api
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_certificatemanager as acm
 from aws_cdk import aws_dynamodb as dynamodb
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_route53 as route53
@@ -79,6 +80,15 @@ class AutumnBountyStack(Stack):
         },
       )
     secret.grant_read(app)
+    app.add_to_role_policy(
+      iam.PolicyStatement(
+        actions=[
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:UpdateSecretVersionStage",
+        ],
+        resources=[f"{secret.secret_arn}-??????"],
+      )
+    )
     table.grant(app, "dynamodb:Query", "dynamodb:PutItem")
     certificate = acm.Certificate(
       self,

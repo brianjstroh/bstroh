@@ -89,6 +89,30 @@ function mutation(form, kind, payload) {
   return api(kind, { ...payload, id: form.dataset.requestId });
 }
 
+function passwordField(label, name, autocomplete, attributes = '') {
+  return `<div class="password-field">
+    <label for="password-${name}">${label}</label>
+    <div class="password-entry">
+      <input id="password-${name}" name="${name}" type="password" autocomplete="${autocomplete}"
+        maxlength="512" ${attributes}>
+      <button type="button" data-password="password-${name}" class="secondary"
+        aria-label="Show ${label.toLowerCase()}">Show</button>
+    </div></div>`;
+}
+
+function wirePasswordToggles(form) {
+  for (const button of form.querySelectorAll('[data-password]')) {
+    const input = document.getElementById(button.dataset.password);
+    button.onclick = () => {
+      const label = input.labels[0].textContent.toLowerCase();
+      const visible = input.type === 'password';
+      input.type = visible ? 'text' : 'password';
+      button.textContent = visible ? 'Hide' : 'Show';
+      button.setAttribute('aria-label', `${button.textContent} ${label}`);
+    };
+  }
+}
+
 function renderLogin() {
   state.canLeave = null;
   window.onbeforeunload = null;
@@ -100,8 +124,7 @@ function renderLogin() {
       <p class="muted">Sign in with your name and Ida’s team password.</p>
       <form id="login">
         <label>Your name<input name="name" autocomplete="username" maxlength="48" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password"
-          maxlength="512" required></label>
+        ${passwordField('Password', 'password', 'current-password', 'required')}
         <p class="form-error" role="alert"></p>
         <button type="submit" class="primary full">Sign in</button>
         <p class="fine">This device will remember you for 90 days.</p>
@@ -109,6 +132,7 @@ function renderLogin() {
       ${state.demo ? '<div class="demo"><button type="button" data-demo="staff">Try staff</button><button type="button" data-demo="autumn">Try Autumn</button></div>' : ''}
     </section>`;
   const form = document.querySelector('#login');
+  wirePasswordToggles(form);
   bind('login', async () => {
     const { name, password } = Object.fromEntries(new FormData(form));
     const result = await api('login', { name, password });
@@ -424,13 +448,15 @@ function historyPage() {
 function adminPage() {
   if (state.user.role !== 'admin') return heading('Autumn’s settings', 'Sign in as Autumn to edit the workbook.');
   const counts = state.admin === 'counts';
+  const passwords = state.admin === 'passwords';
   const groups = counts ? dailyColumns : flavorColumns;
   const flavors = [...state.data.flavors].sort((left, right) => Number(right.active) - Number(left.active));
   return heading('Autumn’s settings', 'Set regular stock levels and enter daily bake quantities.', counts ? dateField('Bake day') : '')
     + `<div class="segmented admin-tabs" aria-label="Admin sections">
       <button type="button" data-admin="counts" aria-pressed="${counts}">Daily counts</button>
-      <button type="button" data-admin="flavors" aria-pressed="${!counts}">Flavors &amp; par</button>
-    </div>
+      <button type="button" data-admin="flavors" aria-pressed="${state.admin === 'flavors'}">Flavors &amp; par</button>
+      <button type="button" data-admin="passwords" aria-pressed="${passwords}">Update passwords</button>
+    </div>${passwords ? passwordSettings() : `
     <p class="fine grid-help" id="grid-help">${counts
       ? 'Changes save automatically. Yellow means restock. Red means a size is at half its target or lower. Clear a manual batch count to restore Auto. Use Orders for extra cupcakes to bake for orders taken outside the app.'
       : 'Enter cupcakes per full batch. Use 0 for an unknown yield. Uncheck Active to archive a flavor.'}
@@ -461,7 +487,23 @@ function adminPage() {
           </table>
         </div>
       </fieldset>
-    </form>`;
+    </form>`}`;
+}
+
+function passwordSettings() {
+  return `<section class="paper form-card password-settings">
+    <h2>Team and admin passwords</h2>
+    <form id="password-settings">
+      ${passwordField('Current admin password', 'current_password', 'current-password', 'required')}
+      ${passwordField('New staff password', 'staff_password', 'new-password', 'minlength="8"')}
+      ${passwordField('New admin password', 'admin_password', 'new-password', 'minlength="8"')}
+      <p class="fine">Use at least 8 characters. Fill in only the passwords you want to change.
+        Users will sign in again after an update.</p>
+      <p class="form-error" role="alert"></p>
+      ${state.demo ? '<p class="fine">Password updates are available on the live app.</p>' : ''}
+      <div class="form-actions"><button type="submit" class="primary" ${state.demo ? 'disabled' : ''}>Save passwords</button></div>
+    </form>
+  </section>`;
 }
 
 const dailyColumns = [['opening', 'Opening stock'], ['special', 'Orders']];
@@ -634,17 +676,26 @@ function wireDailyCounts(form) {
 }
 
 function wireAdmin() {
-  const form = document.querySelector('#admin-grid');
-  if (!form) return;
-  const counts = state.admin === 'counts';
   for (const button of main.querySelectorAll('[data-admin]')) {
     button.onclick = async () => {
-      if (state.admin === button.dataset.admin || !(await state.canLeave())) return;
+      if (state.admin === button.dataset.admin || (state.canLeave && !(await state.canLeave()))) return;
       state.admin = button.dataset.admin;
       load();
     };
   }
-  if (counts) {
+  const passwords = document.querySelector('#password-settings');
+  if (passwords) {
+    wirePasswordToggles(passwords);
+    bind('password-settings', async form => {
+      const fields = Object.fromEntries(new FormData(form));
+      await api('passwords', { ...fields, id: requestId() });
+      await load();
+    }, 'Passwords updated.');
+    return;
+  }
+  const form = document.querySelector('#admin-grid');
+  if (!form) return;
+  if (state.admin === 'counts') {
     state.canLeave = wireDailyCounts(form);
     return;
   }
@@ -816,7 +867,7 @@ async function load() {
   if (!state.user) return renderLogin();
   const current = ++generation;
   const page = tab();
-  const day = page === 'sales' || (page === 'admin' && state.admin === 'flavors')
+  const day = page === 'sales' || (page === 'admin' && state.admin !== 'counts')
     ? state.today : state.day;
   try {
     const data = await api(`workbook?day=${encodeURIComponent(day)}`);

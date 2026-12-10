@@ -166,7 +166,7 @@ fieldset > p { margin-bottom: 8px; }
 .activity { overflow-wrap: anywhere; }
 .order-card ul { margin: 8px 0 0; padding-left: 20px; }
 .order-notes { color: var(--muted); margin-top: 6px; }
-.segmented { display: flex; gap: 7px; margin-bottom: 14px; }
+.segmented { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; }
 .segmented button[aria-pressed=true] { background: var(--plum); border-color: var(--plum); color: #fff; }
 .admin-tabs { margin-bottom: 9px; }
 .grid-help { margin-bottom: 12px; }
@@ -253,6 +253,10 @@ fieldset > p { margin-bottom: 8px; }
 .login-art .foliage { right: 0; top: -25px; }
 .login h1 { font-size: 2.35rem; margin-bottom: 10px; }
 .login form { margin-top: 18px; }
+.password-field { display: grid; gap: 5px; }
+.password-entry { display: grid; grid-template-columns: minmax(0, 1fr) 4.5rem; gap: 7px; }
+.password-entry button { padding-inline: 5px; }
+.password-settings { max-width: 460px; }
 .demo { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 dialog { border: 1px solid var(--line); border-radius: 15px; padding: 0; width: min(440px, calc(100% - 30px)); color: var(--ink); background: var(--paper); }
 dialog::backdrop { background: #3e263c80; }
