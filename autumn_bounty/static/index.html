@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#542941">
+  <title>Autumn’s Bounty · Ida’s Cupcake Cafe</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="/"><img class="brand-mark" src="/idas-logo.svg" alt=""><span>Autumn’s Bounty<small>IDA’S CUPCAKE CAFE</small></span></a>
+      <div id="identity" class="identity" hidden>
+        <span id="person"></span><button type="button" id="logout" class="quiet">Sign out</button>
+      </div>
+    </div>
+  </header>
+  <nav id="nav" aria-label="Workbook" hidden>
+    <div class="wrap tabs">
+      <a href="/#board" data-tab="board">Bake board</a>
+      <a href="/#sales" data-tab="sales">Sales</a>
+      <a href="/#orders" data-tab="orders">Orders</a>
+      <a href="/#history" data-tab="history">History</a>
+      <a href="/admin" data-tab="admin" id="admin-link" hidden>Admin</a>
+    </div>
+  </nav>
+  <main id="main" class="wrap"><p class="loading">Opening the bakery workbook…</p></main>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

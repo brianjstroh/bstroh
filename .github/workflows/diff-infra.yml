@@ -6,6 +6,13 @@ on:
     paths:
       - "infrastructure/**"
       - "sites.yaml"
+      - "autumn_bounty/**"
+      - ".github/workflows/deploy-autumn-bounty.yml"
+      - ".github/workflows/diff-infra.yml"
+
+concurrency:
+  group: cdk-diff-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   diff:
@@ -13,10 +20,11 @@ jobs:
     permissions:
       id-token: write
       contents: read
-      pull-requests: write
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install uv
         uses: astral-sh/setup-uv@v4
@@ -39,25 +47,38 @@ jobs:
         run: npm install -g aws-cdk
 
       - name: CDK Diff
-        id: diff
+        shell: bash
         env:
           JSII_SILENCE_WARNING_UNTESTED_NODE_VERSION: "1"
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          DIFF=$(uv run cdk diff --all 2>&1) || true
-          echo "diff<<EOF" >> $GITHUB_OUTPUT
-          echo "$DIFF" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          changes=$(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+          output=$(mktemp "$RUNNER_TEMP/cdk-diff.XXXXXX")
+          trap 'rm -f -- "$output"' EXIT
+          printf '## CDK Diff\n\n' >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Comment on PR
-        uses: actions/github-script@v7
-        env:
-          DIFF_OUTPUT: ${{ steps.diff.outputs.diff }}
-        with:
-          script: |
-            const diff = process.env.DIFF_OUTPUT || 'No changes detected';
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: `## CDK Diff\n\`\`\`\n${diff}\n\`\`\``
-            });
+          # Raw template differences can contain deployed configuration values.
+          report_diff() {
+            local scope=$1
+            shift
+            local code=0
+            "$@" > "$output" 2>&1 || code=$?
+            if (( code != 0 )); then
+              echo "::error::$scope CDK diff failed with exit code $code. Run the same CDK command locally with AWS access for details."
+              printf -- '- %s diff failed with exit code %s.\n' "$scope" "$code" >> "$GITHUB_STEP_SUMMARY"
+              return "$code"
+            fi
+            local count
+            count=$(sed -nE 's/.*Number of stacks with differences: ([0-9]+).*/\1/p' "$output" | tail -1)
+            printf -- '- %s diff completed%s.\n' "$scope" "${count:+ ($count stacks with differences)}" >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          if grep -Eq '^(infrastructure/|sites\.yaml$)' <<< "$changes"; then
+            report_diff "Shared infrastructure" uv run cdk diff '*' --method=template
+          fi
+          if grep -Eq '^(autumn_bounty/|\.github/workflows/deploy-autumn-bounty\.yml$)' <<< "$changes"; then
+            report_diff "Autumn's Bounty" uv run cdk --app "uv run python -m autumn_bounty.infra" diff AutumnBounty --method=template
+          elif ! grep -Eq '^(infrastructure/|sites\.yaml$)' <<< "$changes"; then
+            report_diff "Shared infrastructure" uv run cdk diff '*' --method=template
+          fi
