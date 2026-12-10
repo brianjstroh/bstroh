@@ -64,5 +64,5 @@ jobs:
       - name: Verify the live app
         run: |
           curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 10 \
-            --connect-timeout 10 https://bounty.bstroh.com/api/session |
+            --connect-timeout 10 https://idas.bstroh.com/api/session |
             python -c 'import json, sys; data = json.load(sys.stdin); assert data["user"] is None and data["demo"] is False'

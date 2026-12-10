@@ -32,7 +32,8 @@ class AutumnBountyStack(Stack):
       zone = route53.HostedZone.from_lookup(
         self, "BstrohZone", domain_name="bstroh.com"
       )
-    hostname = "bounty.bstroh.com"
+    subdomain = "idas"
+    hostname = f"{subdomain}.bstroh.com"
     secret = secretsmanager.Secret.from_secret_name_v2(
       self, "Login", "autumn-bounty/login"
     )
@@ -114,7 +115,7 @@ class AutumnBountyStack(Stack):
       self,
       "Dns",
       zone=zone,
-      record_name="bounty",
+      record_name=subdomain,
       target=route53.RecordTarget.from_alias(
         targets.ApiGatewayv2DomainProperties(
           domain.regional_domain_name, domain.regional_hosted_zone_id

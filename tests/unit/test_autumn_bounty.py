@@ -296,12 +296,13 @@ def test_default_batch_yields_preserve_flavor_overrides(client):
   assert yields["Lemon"] == [100, 50, 25]
 
 
-def test_flavor_labels_use_af_and_gf_with_the_same_ids(client):
+def test_flavor_labels_use_current_names_with_the_same_ids(client):
   staff, _ = login(client, "staff", "Jamie")
   admin, _ = login(client, "admin", "Autumn")
   for flavor_id, label in {
     "all-free-chocolate": "AF Chocolate",
     "gluten-free-vanilla": "GF Vanilla",
+    "confetti": "Funfetti",
   }.items():
     assert (
       record(client, "sale", staff, flavorId=flavor_id, qty=[1, 0, 0])[0].status == 200

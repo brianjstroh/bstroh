@@ -26,7 +26,7 @@ Dates and log times use Oregon’s Pacific time. Staff enter their own names wit
 
 ## AWS deployment
 
-The production URL is `https://bounty.bstroh.com`. The bakery CDK app manages its API Gateway domain, Lambda, and DynamoDB table with point-in-time recovery.
+The production URL is `https://idas.bstroh.com`. The bakery CDK app manages its API Gateway domain, Lambda, and DynamoDB table with point-in-time recovery.
 
 The **Deploy Autumn's Bounty** GitHub Actions workflow uses the repository's `AWS_ROLE_ARN` to deploy on changes merged to `main`. It generates the login secret on the first run if it does not exist. Retrieve `staff_password` and `admin_password` from `autumn-bounty/login` in AWS Secrets Manager in `us-east-1`. Keep `session_key` private.
 

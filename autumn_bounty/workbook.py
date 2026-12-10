@@ -18,7 +18,7 @@ FLAVORS = {
   "carrot": "Carrot",
   "lemon": "Lemon",
   "lemon-poppy": "Lemon Poppy",
-  "confetti": "Confetti",
+  "confetti": "Funfetti",
   "gingerbread": "Gingerbread",
   "eggnog": "Eggnog",
   "gluten-free-chocolate": "GF Chocolate",
@@ -52,6 +52,8 @@ def shifted(day, days):
 
 
 def flavor_name(name):
+  if name.casefold() == "confetti":
+    return FLAVORS["confetti"]
   name = re.sub(r"^All[- ]Free\b", "AF", name, flags=re.IGNORECASE)
   return re.sub(r"^Gluten[- ]Free\b", "GF", name, flags=re.IGNORECASE)
 
