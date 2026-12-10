@@ -51,9 +51,14 @@ class DynamoStore:
   def read(self, kind, start, end):
     from boto3.dynamodb.conditions import Key
 
+    sort_key = Key("recordKey")
+    upper_bound = end + "~"
+    # An empty start means all history through end. DynamoDB rejects empty keys.
+    date_range = (
+      sort_key.between(start, upper_bound) if start else sort_key.lte(upper_bound)
+    )
     query = {
-      "KeyConditionExpression": Key("kind").eq(kind)
-      & Key("recordKey").between(start, end + "~"),
+      "KeyConditionExpression": Key("kind").eq(kind) & date_range,
       "ConsistentRead": True,
     }
     records = []

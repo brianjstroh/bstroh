@@ -2,13 +2,16 @@
 
 import json
 from http.cookies import SimpleCookie
+from unittest.mock import Mock
 from uuid import uuid4
 
+import boto3
 import pytest
+from boto3.dynamodb.conditions import Key
 
 from autumn_bounty.app import COOKIE, App
-from autumn_bounty.store import LocalStore
-from autumn_bounty.workbook import shifted
+from autumn_bounty.store import DynamoStore, LocalStore
+from autumn_bounty.workbook import catalog, shifted
 
 ORIGIN = "http://127.0.0.1:8765"
 CONFIG = {
@@ -17,6 +20,21 @@ CONFIG = {
   "staff_password": "test staff sign-in only",
   "admin_password": "test admin sign-in only",
 }
+
+
+def test_hosted_catalog_queries_without_an_empty_sort_key(monkeypatch):
+  resource = Mock()
+  table = resource.Table.return_value
+  table.query.return_value = {"Items": []}
+  monkeypatch.setattr(boto3, "resource", lambda service: resource)
+  store = DynamoStore("Workbook")
+  day = "2026-12-10"
+
+  assert catalog(store, day)
+  table.query.assert_called_once_with(
+    KeyConditionExpression=Key("kind").eq("flavor") & Key("recordKey").lte(day + "~"),
+    ConsistentRead=True,
+  )
 
 
 @pytest.fixture
