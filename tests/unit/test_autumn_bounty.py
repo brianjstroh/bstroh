@@ -39,9 +39,14 @@ def test_hosted_catalog_queries_without_an_empty_sort_key(monkeypatch):
 
 @pytest.fixture
 def client(tmp_path):
-  app = App(LocalStore(tmp_path / "bakery.db"), CONFIG, local=True)
+  store = LocalStore(tmp_path / "bakery.db")
+  config = CONFIG.copy()
+
+  def update_passwords(_request_id, changes):
+    config.update(changes)
 
   def call(path, data=None, cookie="", origin=ORIGIN):
+    app = App(store, config.copy(), local=True, password_writer=update_passwords)
     response = app.handle(
       "POST" if data is not None else "GET",
       f"/api/{path.partition('?')[0]}",
@@ -66,6 +71,50 @@ def login(client, role, name):
 
 def record(client, path, cookie, **fields):
   return client(path, {"id": uuid4().hex, **fields}, cookie)
+
+
+def test_admin_can_update_passwords_and_keep_a_valid_session(client):
+  staff, _ = login(client, "staff", "Jamie")
+  admin, _ = login(client, "admin", "Autumn")
+  fields = {
+    "current_password": CONFIG["admin_password"],
+    "staff_password": "Staff789",
+    "admin_password": "Admin789",
+  }
+  assert record(client, "passwords", staff, **fields)[0].status == 403
+  assert (
+    record(client, "passwords", admin, **{**fields, "current_password": "Wrong789"})[
+      0
+    ].status
+    == 403
+  )
+  assert (
+    record(client, "passwords", admin, **{**fields, "staff_password": "short"})[
+      0
+    ].status
+    == 400
+  )
+  assert (
+    record(client, "passwords", admin, **{**fields, "staff_password": "Admin789"})[
+      0
+    ].status
+    == 400
+  )
+
+  response, body = record(client, "passwords", admin, **fields)
+  assert response.status == 200
+  assert body == {"saved": True}
+  replacement = response.headers["Set-Cookie"].split(";", 1)[0]
+  assert client("session", cookie=replacement)[1]["user"]["role"] == "admin"
+  assert client("session", cookie=admin)[1]["user"] is None
+  assert client("session", cookie=staff)[1]["user"] is None
+  for role, name in (("staff", "Jamie"), ("admin", "Autumn")):
+    key = role + "_password"
+    assert client("login", {"name": name, "password": CONFIG[key]})[0].status == 401
+    assert (
+      client("login", {"name": name, "password": fields[key]})[1]["user"]["role"]
+      == role
+    )
 
 
 def test_board_combines_restock_cupcake_orders_and_cakes(client):

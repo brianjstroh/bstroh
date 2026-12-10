@@ -2,24 +2,70 @@
 
 import base64
 import json
+import logging
 import os
 from functools import cache
 from urllib.parse import parse_qs
 
-from .app import App
+from botocore.exceptions import ClientError
+
+from .app import App, Invalid
 from .store import DynamoStore
 
 
 @cache
-def application():
+def aws_resources():
   import boto3
 
-  secret = boto3.client("secretsmanager").get_secret_value(
-    SecretId=os.environ["BOUNTY_SECRET"],
+  return boto3.client("secretsmanager"), DynamoStore(os.environ["BOUNTY_TABLE"])
+
+
+def write_password_version(client, name, expected, version, config):
+  stage = f"bounty-update-{version}"
+  client.put_secret_value(
+    SecretId=name,
+    ClientRequestToken=version,
+    SecretString=json.dumps(config),
+    VersionStages=[stage],
   )
+  try:
+    client.update_secret_version_stage(
+      SecretId=name,
+      VersionStage="AWSCURRENT",
+      MoveToVersionId=version,
+      RemoveFromVersionId=expected,
+    )
+  except client.exceptions.InvalidParameterException as error:
+    raise Invalid(
+      "The passwords changed during this update. Sign in again and retry."
+    ) from error
+  finally:
+    try:
+      client.update_secret_version_stage(
+        SecretId=name,
+        VersionStage=stage,
+        RemoveFromVersionId=version,
+      )
+    except ClientError:
+      logging.getLogger(__name__).warning(
+        "Could not remove the password update staging label."
+      )
+
+
+def application():
+  client, store = aws_resources()
+  name = os.environ["BOUNTY_SECRET"]
+  secret = client.get_secret_value(SecretId=name)
   config = json.loads(secret["SecretString"])
-  config["origin"] = os.environ["BOUNTY_ORIGIN"]
-  return App(DynamoStore(os.environ["BOUNTY_TABLE"]), config)
+
+  def update(request_id, changes):
+    write_password_version(
+      client, name, secret["VersionId"], request_id, {**config, **changes}
+    )
+
+  return App(
+    store, {**config, "origin": os.environ["BOUNTY_ORIGIN"]}, password_writer=update
+  )
 
 
 def handler(event, _context):
