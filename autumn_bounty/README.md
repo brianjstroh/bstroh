@@ -26,7 +26,7 @@ Dates and log times use Oregon’s Pacific time. Staff enter their own names wit
 
 ## AWS deployment
 
-The proposed URL is `https://bounty.bstroh.com`. The opt-in CDK stack adds its own API Gateway domain, Lambda, and DynamoDB table with point-in-time recovery. It leaves the existing static site and site editor in place.
+The production URL is `https://bounty.bstroh.com`. The bakery CDK app manages its API Gateway domain, Lambda, and DynamoDB table with point-in-time recovery.
 
 The **Deploy Autumn's Bounty** GitHub Actions workflow uses the repository's `AWS_ROLE_ARN` to deploy on changes merged to `main`. It generates the login secret on the first run if it does not exist. Retrieve `staff_password` and `admin_password` from `autumn-bounty/login` in AWS Secrets Manager in `us-east-1`. Keep `session_key` private.
 
@@ -36,8 +36,8 @@ For manual deployment:
 2. Use the repository’s configured AWS account and CDK CLI. Review the diff, then deploy the named stack when ready:
 
    ```powershell
-   uv run cdk diff AutumnBounty -c autumnBounty=true
-   uv run cdk deploy AutumnBounty -c autumnBounty=true
+   uv run cdk --app "uv run python -m autumn_bounty.infra" diff AutumnBounty
+   uv run cdk --app "uv run python -m autumn_bounty.infra" deploy AutumnBounty
    ```
 
 3. Sign in as Autumn and enter Ida’s actual par levels. Par starts at zero. Full-batch yields default to 144 minis, 72 kids, and 36 gourmet and can be edited per flavor. The demo data and demo sign-ins are local-only.

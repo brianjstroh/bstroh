@@ -4,7 +4,8 @@ from pathlib import Path
 from shutil import copytree, ignore_patterns
 from tempfile import TemporaryDirectory
 
-from aws_cdk import Duration, Environment, RemovalPolicy, Stack
+import boto3
+from aws_cdk import App, Duration, Environment, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as api
 from aws_cdk import aws_apigatewayv2_integrations as integrations
 from aws_cdk import aws_certificatemanager as acm
@@ -47,13 +48,14 @@ class AutumnBountyStack(Stack):
       deletion_protection=True,
       removal_policy=RemovalPolicy.RETAIN,
     )
-    source = Path(__file__).resolve().parents[2] / "autumn_bounty"
+    source = Path(__file__).resolve().parent
     with TemporaryDirectory(prefix="autumn-bounty-") as asset:
       copytree(
         source,
         Path(asset) / source.name,
         ignore=ignore_patterns(
           "instance",
+          "infra.py",
           "__pycache__",
           "*.pyc",
         ),
@@ -119,3 +121,16 @@ class AutumnBountyStack(Stack):
         )
       ),
     )
+
+
+def main() -> None:
+  app = App()
+  account = str(boto3.client("sts").get_caller_identity()["Account"])
+  AutumnBountyStack(
+    app, "AutumnBounty", env=Environment(account=account, region="us-east-1")
+  )
+  app.synth()
+
+
+if __name__ == "__main__":
+  main()

@@ -12,7 +12,6 @@ import boto3
 
 from infrastructure.config import Config
 from infrastructure.stacks.admin_stack import AdminServerStack
-from infrastructure.stacks.autumn_bounty_stack import AutumnBountyStack
 from infrastructure.stacks.gpu_server_stack import GpuServerStack
 from infrastructure.stacks.site_stack import StaticSiteStack
 
@@ -33,10 +32,6 @@ def main() -> None:
 
   # Get account ID from credentials
   account_id = get_account_id()
-
-  if str(app.node.try_get_context("autumnBounty")).lower() == "true":
-    bounty_env = cdk.Environment(account=account_id, region="us-east-1")
-    AutumnBountyStack(app, "AutumnBounty", env=bounty_env)
 
   # Create a stack for each site
   for site in config.sites:
